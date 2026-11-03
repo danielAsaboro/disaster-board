@@ -222,7 +222,10 @@ struct SyncPill: View {
     case .alone: "No phones nearby"
     case .searching: "Looking for phones"
     case .syncing(let p): "Syncing \(Int(p * 100))%"
-    case .upToDate: "\(store.peers.filter(\.connected).count) phones nearby"
+    case .upToDate: phones(store.peers.filter(\.connected).count) + " nearby"
     }
   }
 }
+
+// "1 phone", "3 phones"
+func phones(_ n: Int) -> String { n == 1 ? "1 phone" : "\(n) phones" }

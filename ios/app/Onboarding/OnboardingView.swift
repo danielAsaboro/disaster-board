@@ -88,6 +88,7 @@ struct JoinView: View {
           Text("Board key").font(.subheadline.weight(.medium))
           HStack {
             TextField("64 characters", text: $key, axis: .vertical)
+              .accessibilityIdentifier("boardKey")
               .font(.body.monospaced())
               .autocorrectionDisabled()
               .textInputAutocapitalization(.never)
@@ -177,7 +178,7 @@ struct StartView: View {
   var body: some View {
     Form {
       Section {
-        TextField("Ikorodu flood", text: $name)
+        TextField("Ikorodu flood", text: $name).accessibilityIdentifier("boardName")
       } header: {
         Text("Board name")
       } footer: {
@@ -214,7 +215,9 @@ struct ShareBoardView: View {
             Text(board.name).font(.title2.weight(.semibold))
             Text(board.area).foregroundStyle(.secondary)
           }
-          QRCode(text: board.key)
+          Group {
+            if board.key.isEmpty { ProgressView() } else { QRCode(text: board.key) }
+          }
             .frame(width: 240, height: 240)
             .padding(Space.xl)
             .background(.white, in: .rect(cornerRadius: Radius.sheet))

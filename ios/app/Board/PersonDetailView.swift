@@ -149,6 +149,7 @@ struct UpdateSheet: View {
       Form {
         Section {
           TextField(status == .found ? "Where they are now, who is with them" : "Where and when you saw them", text: $note, axis: .vertical)
+            .accessibilityIdentifier("updateNote")
             .lineLimit(3...6)
         }
       }

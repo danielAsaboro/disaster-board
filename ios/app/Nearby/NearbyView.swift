@@ -45,7 +45,7 @@ struct NearbyView: View {
                       Image(systemName: "iphone").foregroundStyle(.secondary).frame(width: 24)
                       Text(peer.name)
                       Spacer()
-                      Text("\(peer.postsShared) posts").foregroundStyle(.secondary).monospacedDigit()
+                      if peer.postsShared > 0 { Text("\(peer.postsShared) posts").foregroundStyle(.secondary).monospacedDigit() }
                       Text(peer.lastSeen, format: .relative(presentation: .named))
                         .font(.caption).foregroundStyle(.secondary).frame(width: 90, alignment: .trailing)
                     }

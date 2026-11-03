@@ -3,12 +3,17 @@ import SwiftUI
 @main
 struct WaterlineApp: App {
   @StateObject private var store = Store()
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some Scene {
     WindowGroup {
       Root()
         .environmentObject(store)
         .tint(Palette.accent)
+    }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { store.suspend() }
+      if phase == .active { store.resume() }
     }
   }
 }

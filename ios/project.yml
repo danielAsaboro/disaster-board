@@ -1,7 +1,12 @@
 name: DisasterBoard
-# UI pass: the app runs on mock data (app/Shared/Store.swift). The Bare
-# worklet bridge lives in bridge/ and comes back with ./prepare.sh once the
-# screens are settled.
+# Run ./prepare.sh first: it links the native addons, packs worklet.js into
+# app/app.bundle and generates this project.
+include:
+  - app/addons/addons.yml
+packages:
+  BareKit:
+    url: https://github.com/holepunchto/bare-kit-swift
+    branch: main
 targets:
   DisasterBoard:
     type: application
@@ -21,8 +26,29 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Finds nearby phones on your board so posts can travel without signal.
         INFOPLIST_KEY_NSCameraUsageDescription: Scans a board's code so you can join it.
+    dependencies:
+      - package: BareKit
     sources:
       - path: app
         excludes:
           - addons
           - app.bundle
+      - path: app/app.bundle
+        buildPhase: resources
+        optional: true
+    scheme:
+      testTargets:
+        - DisasterBoardUITests
+  DisasterBoardUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: 26.0
+    settings:
+      base:
+        DEVELOPMENT_TEAM: 9M889Y6W88
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.asaboro.disasterboard.uitests
+    sources:
+      - path: uitests
+    dependencies:
+      - target: DisasterBoard

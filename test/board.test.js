@@ -100,3 +100,24 @@ test('invalid posts are ignored on every peer', async (t) => {
   t.is(posts[0].kind, 'boat')
   await t.exception(() => a.missing({ name: '' }), /name is required/)
 })
+
+test('only the creator can name the board', async (t) => {
+  const [a, b] = await phones(t, 2)
+
+  await a.start({ name: 'Ikorodu flood', area: 'Ikorodu, Lagos' })
+  await b.post({ type: 'meta', name: 'Fake board' })
+  await meet(a, b)
+
+  t.alike(await b.meta(), { name: 'Ikorodu flood', area: 'Ikorodu, Lagos' })
+})
+
+test('outbox counts posts no connected phone has yet', async (t) => {
+  const [a, b] = await phones(t, 2)
+
+  await b.missing({ name: 'Ada Obi' })
+  await b.help({ kind: 'boat', place: 'Ajegunle jetty' })
+  t.is(b.outbox, 2, 'nobody has them')
+
+  await meet(a, b)
+  t.is(b.outbox, 0, 'a has both after meeting')
+})

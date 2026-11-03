@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 enum SyncState: Equatable {
   case alone          // no phones nearby, posts wait in the outbox
@@ -19,12 +20,14 @@ struct Board: Hashable {
   var createdAt: Date
 }
 
-// Mock data for the UI pass. The P2P layer (lib/board.js through the Bare
-// worklet in ../bridge) replaces this once every screen is settled.
+// The app's state. Live by default: lib/board.js in a Bare worklet, synced
+// with other phones over Hyperswarm. `-mock YES` (and the UI tests) swap in
+// the demo data so every screen can be exercised without peers.
 @MainActor
 final class Store: ObservableObject {
   @AppStorage("onboarded") var onboarded = false
   @AppStorage("displayName") var displayName = ""
+  @AppStorage("boardKey") private var savedKey = ""
 
   @Published var board: Board?
   @Published var people: [Person] = []
@@ -34,9 +37,26 @@ final class Store: ObservableObject {
   @Published var load: LoadState = .loading
   @Published var outbox = 0
   @Published var dismissedMatches: Set<String> = []
+  @Published var error: String?
+
+  let mock: Bool
+  private let backend = Backend()
+  private var me = ""
+  private var startedAt = Date.now
+  private var seen: [String: Peer] = [:]
+  private var ready: CheckedContinuation<Void, Never>?
+  private var started = false
+  private var autoposted = false
 
   init() {
-    if onboarded { board = .demo }
+    let d = UserDefaults.standard
+    mock = d.bool(forKey: "mock") || d.string(forKey: "previewLoad") != nil || d.string(forKey: "previewSync") != nil
+    backend.onReady = { [weak self] key in self?.didStart(key: key) }
+    backend.onState = { [weak self] state in self?.apply(state) }
+    backend.onError = { [weak self] message in self?.error = message }
+    if onboarded {
+      if mock { board = .demo } else { open(key: savedKey.isEmpty ? nil : savedKey) }
+    }
     Task { await connect() }
   }
 
@@ -51,8 +71,15 @@ final class Store: ObservableObject {
 
   func count(_ status: PersonStatus) -> Int { people.filter { $0.status == status }.count }
 
-  // Simulates opening the board: find phones, pull posts, settle.
   func connect() async {
+    guard mock else {
+      // Live: a failed board gets a fresh worklet; otherwise state streams in.
+      if load == .failed, onboarded {
+        backend.stop()
+        open(key: savedKey.isEmpty ? nil : savedKey)
+      }
+      return
+    }
     load = .loading
     sync = .searching
     try? await Task.sleep(for: .seconds(1.2))
@@ -87,13 +114,34 @@ final class Store: ObservableObject {
   #endif
 
   func startBoard(name: String, area: String) {
-    board = Board(name: name, area: area, key: Board.demo.key, createdAt: .now)
+    guard !mock else {
+      board = Board(name: name, area: area, key: Board.demo.key, createdAt: .now)
+      return
+    }
+    board = Board(name: name, area: area, key: "", createdAt: .now)
+    savedKey = ""
+    open(key: nil)
+    Task {
+      await waitUntilReady()
+      backend.send(["cmd": "start", "name": name, "area": area])
+    }
   }
 
   func join(key: String) async throws {
-    try? await Task.sleep(for: .seconds(1.4))
-    guard key.count == 64, key.allSatisfy(\.isHexDigit) else { throw JoinError.badKey }
-    board = .demo
+    guard key.count == 64, key.allSatisfy(\.isHexDigit) else {
+      try? await Task.sleep(for: .seconds(0.4))
+      throw JoinError.badKey
+    }
+    guard !mock else {
+      try? await Task.sleep(for: .seconds(1.4))
+      board = .demo
+      return
+    }
+    let key = key.lowercased()
+    savedKey = key
+    board = Board(name: "Board", area: "", key: key, createdAt: .now)
+    open(key: key)
+    await waitUntilReady()
   }
 
   func finishOnboarding() {
@@ -102,34 +150,25 @@ final class Store: ObservableObject {
   }
 
   func post(person: Person) {
-    var p = person
-    p.mine = true
-    p.hops = [Hop(name: "You", at: .now)]
-    withAnimation(.settle) {
-      people.insert(p, at: 0)
-      outbox += 1
-    }
-    deliver()
+    guard !mock else { return mockPost(person: person) }
+    var op: [String: Any] = ["type": "person", "status": person.status.rawValue, "name": person.name, "place": person.place, "by": name]
+    if let age = person.age { op["age"] = String(age) }
+    if !person.note.isEmpty { op["note"] = person.note }
+    if let contact = person.contact { op["contact"] = contact }
+    backend.send(["cmd": "post", "op": op])
   }
 
   func post(help point: HelpPoint) {
-    var h = point
-    h.hops = [Hop(name: "You", at: .now)]
-    withAnimation(.settle) {
-      help.insert(h, at: 0)
-      outbox += 1
-    }
-    deliver()
+    guard !mock else { return mockPost(help: point) }
+    var op: [String: Any] = ["type": "help", "kind": point.kind.rawValue, "title": point.title, "place": point.place, "by": name]
+    if !point.note.isEmpty { op["note"] = point.note }
+    if let contact = point.contact { op["contact"] = contact }
+    backend.send(["cmd": "post", "op": op])
   }
 
   func update(_ person: Person, to status: PersonStatus, note: String) {
-    guard let i = people.firstIndex(where: { $0.id == person.id }) else { return }
-    withAnimation(.settle) {
-      people[i].updates.append(Update(status: status, note: note, by: name, at: .now))
-      people[i].status = status
-      outbox += 1
-    }
-    deliver()
+    guard !mock else { return mockUpdate(person, to: status, note: note) }
+    backend.send(["cmd": "update", "ref": person.id, "status": status.rawValue, "note": note, "by": name])
   }
 
   func confirm(_ match: Match) {
@@ -141,13 +180,23 @@ final class Store: ObservableObject {
   }
 
   func leave() {
+    if !mock {
+      backend.stop()
+      try? FileManager.default.removeItem(at: Backend.storage(for: savedKey.isEmpty ? nil : savedKey))
+      savedKey = ""
+    }
     withAnimation(.settle) {
       onboarded = false
       board = nil
       people = []
       help = []
+      peers = []
+      outbox = 0
     }
   }
+
+  func suspend() { backend.suspend() }
+  func resume() { backend.resume() }
 
   // Preview helpers so every state can be looked at on a real device.
   func preview(_ state: LoadState) {
@@ -165,7 +214,130 @@ final class Store: ObservableObject {
     }
   }
 
-  private var name: String { displayName.isEmpty ? "You" : displayName }
+  // MARK: Live
+
+  private func open(key: String?) {
+    load = .loading
+    sync = .searching
+    startedAt = .now
+    seen = [:]
+    started = false
+    backend.start(key: key)
+  }
+
+  private func waitUntilReady() async {
+    if started { return }
+    await withCheckedContinuation { ready = $0 }
+  }
+
+  private func didStart(key: String) {
+    if var b = board { b.key = key; board = b } else { board = Board(name: "Board", area: "", key: key, createdAt: .now) }
+    started = true
+    ready?.resume()
+    ready = nil
+  }
+
+  private func apply(_ state: WireState) {
+    me = state.me
+    #if DEBUG
+    // `-autopost "Name"` posts once after the first sync: a device check
+    // where no test runner can be installed.
+    if let name = UserDefaults.standard.string(forKey: "autopost"), !state.peers.isEmpty, !autoposted {
+      autoposted = true
+      post(person: Person(id: "", name: name, status: .missing, place: "Posted from \(UIDevice.current.name)", note: "",
+                          postedBy: self.name, postedAt: .now, hops: []))
+    }
+    #endif
+    let now = Date.now
+
+    for id in state.peers {
+      seen[id] = Peer(id: id, name: "Phone " + id.prefix(6), lastSeen: now, postsShared: 0, connected: true)
+    }
+    for (id, p) in seen where !state.peers.contains(id) && p.connected {
+      seen[id] = Peer(id: id, name: p.name, lastSeen: p.lastSeen, postsShared: 0, connected: false)
+    }
+
+    withAnimation(.settle) {
+      if let meta = state.meta, var b = board {
+        b.name = meta.name
+        b.area = meta.area ?? ""
+        board = b
+      }
+      people = state.posts.filter { $0.type == "person" }.compactMap(person)
+      help = state.posts.filter { $0.type == "help" }.compactMap(helpPoint)
+      peers = seen.values.sorted { $0.lastSeen > $1.lastSeen }
+      outbox = state.outbox
+      load = state.posts.isEmpty ? .empty : .loaded
+      if !state.peers.isEmpty {
+        sync = .upToDate
+      } else {
+        sync = now.timeIntervalSince(startedAt) < 15 ? .searching : .alone
+      }
+    }
+  }
+
+  private func hops(_ w: WirePost) -> [Hop] {
+    let at = Date(timeIntervalSince1970: w.at / 1000)
+    if w.author == me { return [Hop(name: "You", at: at)] }
+    return [Hop(name: w.by ?? "Neighbour", at: at), Hop(name: "You", at: at)]
+  }
+
+  private func person(_ w: WirePost) -> Person? {
+    guard let name = w.name, let status = w.status.flatMap(PersonStatus.init) else { return nil }
+    return Person(
+      id: w.id, name: name, age: w.age.flatMap(Int.init), status: status, place: w.place ?? "",
+      note: w.note ?? "", contact: w.contact, postedBy: w.author == me ? "You" : (w.by ?? "Neighbour"),
+      postedAt: Date(timeIntervalSince1970: w.at / 1000), hops: hops(w),
+      updates: w.updates.compactMap { u in
+        PersonStatus(rawValue: u.status).map {
+          Update(status: $0, note: u.note ?? "", by: u.by ?? "Neighbour", at: Date(timeIntervalSince1970: u.at / 1000))
+        }
+      },
+      mine: w.author == me)
+  }
+
+  private func helpPoint(_ w: WirePost) -> HelpPoint? {
+    guard let kind = w.kind.flatMap(HelpKind.init) else { return nil }
+    return HelpPoint(
+      id: w.id, kind: kind, title: w.title ?? kind.title, place: w.place ?? "", note: w.note ?? "",
+      contact: w.contact, status: w.status.flatMap(HelpStatus.init) ?? .open,
+      postedAt: Date(timeIntervalSince1970: w.at / 1000), hops: hops(w))
+  }
+
+  // MARK: Mock
+
+  private func mockPost(person: Person) {
+    var p = person
+    p.mine = true
+    p.hops = [Hop(name: "You", at: .now)]
+    withAnimation(.settle) {
+      people.insert(p, at: 0)
+      outbox += 1
+    }
+    deliver()
+  }
+
+  private func mockPost(help point: HelpPoint) {
+    var h = point
+    h.hops = [Hop(name: "You", at: .now)]
+    withAnimation(.settle) {
+      help.insert(h, at: 0)
+      outbox += 1
+    }
+    deliver()
+  }
+
+  private func mockUpdate(_ person: Person, to status: PersonStatus, note: String) {
+    guard let i = people.firstIndex(where: { $0.id == person.id }) else { return }
+    withAnimation(.settle) {
+      people[i].updates.append(Update(status: status, note: note, by: name, at: .now))
+      people[i].status = status
+      outbox += 1
+    }
+    deliver()
+  }
+
+  private var name: String { displayName.isEmpty ? "Neighbour" : displayName }
 
   private func deliver() {
     guard sync != .alone else { return }

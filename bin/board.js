@@ -28,6 +28,7 @@ const usage = `
   safe <name> [@ place] [-- note]
   help <${HELP_KINDS.join('|')}> @ <place> [-- note]
   found <id> [-- note]
+  name <board name> [@ area]
   list [missing|safe|found|help]
   matches
   status
@@ -71,6 +72,9 @@ async function run(line) {
       return show(await board.get(await board[verb]({ name: head, place, note })))
     case 'help':
       return show(await board.get(await board.help({ kind: head, place, note })))
+    case 'name':
+      await board.start({ name: head, area: place })
+      return console.log('board is now called', head)
     case 'found':
       return show(await board.get(await board.update(await resolve(head), 'found', note)))
     case 'list': {

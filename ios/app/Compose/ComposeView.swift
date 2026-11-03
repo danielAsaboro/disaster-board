@@ -67,10 +67,10 @@ struct ComposeView: View {
           Picker("Kind", selection: $helpKind) {
             ForEach(HelpKind.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
           }
-          TextField("Two canoes going out", text: $title)
+          TextField("Two canoes going out", text: $title).accessibilityIdentifier("helpTitle")
         }
         Section("Where") {
-          TextField("Ajegunle jetty", text: $place)
+          TextField("Ajegunle jetty", text: $place).accessibilityIdentifier("helpPlace")
         }
       } else {
         Section {
@@ -88,7 +88,7 @@ struct ComposeView: View {
             }
             .buttonStyle(.plain)
             VStack(spacing: 0) {
-              TextField("Full name", text: $name).textContentType(.name)
+              TextField("Full name", text: $name).textContentType(.name).accessibilityIdentifier("name")
               Divider().padding(.vertical, Space.s)
               TextField("Age", text: $age).keyboardType(.numberPad)
             }
@@ -96,6 +96,7 @@ struct ComposeView: View {
         }
         Section(kind == .missing ? "Last seen" : "Where they are now") {
           TextField(kind == .missing ? "Ebute market, about 7am" : "Mile 12 relief camp", text: $place)
+            .accessibilityIdentifier("place")
         }
       }
 
@@ -152,7 +153,7 @@ struct PostedView: View {
       VStack(spacing: Space.s) {
         Text(sent ? "On the board" : "Saved on your phone").font(.title2.weight(.semibold))
         Text(sent
-             ? "\(store.peers.filter(\.connected).count) phones nearby have it and will pass it on"
+             ? "\(phones(store.peers.filter(\.connected).count)) nearby \(store.peers.filter(\.connected).count == 1 ? "has" : "have") it and will pass it on"
              : store.sync == .alone
                ? "No phones nearby. It goes out the moment you meet someone on the board"
                : "Sending to phones nearby")
