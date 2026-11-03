@@ -2,7 +2,7 @@ import SwiftUI
 
 struct NearbyView: View {
   @EnvironmentObject var store: Store
-  @State private var sharing = false
+  @State private var sharing = UserDefaults.standard.bool(forKey: "share")
 
   private var connected: [Peer] { store.peers.filter(\.connected) }
   private var earlier: [Peer] { store.peers.filter { !$0.connected } }
@@ -70,7 +70,11 @@ struct NearbyView: View {
         }
       }
       .sheet(isPresented: $sharing) {
-        NavigationStack { ShareBoardView() }
+        NavigationStack {
+          ShareBoardView().toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { sharing = false } }
+          }
+        }
           .presentationDetents([.large])
       }
     }

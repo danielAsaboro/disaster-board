@@ -137,10 +137,31 @@ struct PersonCard: View {
 }
 
 struct MatchBanner: View {
+  @Environment(\.horizontalSizeClass) private var sizeClass
   let match: Match
   let onReview: () -> Void
 
   var body: some View {
+    Group {
+      if sizeClass == .compact {
+        VStack(alignment: .leading, spacing: Space.m) {
+          summary
+          review.frame(maxWidth: .infinity)
+        }
+      } else {
+        HStack(spacing: Space.l) {
+          summary
+          Spacer(minLength: 0)
+          review
+        }
+      }
+    }
+    .padding(Space.l)
+    .background(Palette.safe.opacity(0.10), in: .rect(cornerRadius: Radius.card))
+    .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.safe.opacity(0.25)))
+  }
+
+  private var summary: some View {
     HStack(spacing: Space.l) {
       HStack(spacing: -10) {
         Avatar(person: match.missing, size: 40)
@@ -153,13 +174,14 @@ struct MatchBanner: View {
           .font(.subheadline)
           .foregroundStyle(.secondary)
       }
-      Spacer(minLength: 0)
-      Button("Review", action: onReview)
-        .buttonStyle(.glassProminent)
-        .tint(Palette.safe)
     }
-    .padding(Space.l)
-    .background(Palette.safe.opacity(0.10), in: .rect(cornerRadius: Radius.card))
-    .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.safe.opacity(0.25)))
+  }
+
+  private var review: some View {
+    Button(action: onReview) {
+      Text("Review").frame(maxWidth: sizeClass == .compact ? .infinity : nil)
+    }
+    .buttonStyle(.glassProminent)
+    .tint(Palette.safe)
   }
 }
