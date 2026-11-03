@@ -16,6 +16,7 @@
   "dependencies": {
     "autobase": "^7.28.2",
     "b4a": "^1.9.0",
+    "bare-events": "^2.9.2",
     "corestore": "^7.16.1",
     "hyperbee": "^2.27.3",
     "hyperdht": "^6.35.0",
@@ -24,7 +25,15 @@
   },
   "devDependencies": {
     "autobase-test-helpers": "^3.1.0",
+    "bare-link": "^4.1.0",
+    "bare-pack": "^3.0.2",
     "brittle": "^4.5.0",
     "test-tmp": "^1.4.0"
+  },
+  "imports": {
+    "events": {
+      "bare": "bare-events",
+      "default": "events"
+    }
   }
 }

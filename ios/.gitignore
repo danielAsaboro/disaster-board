@@ -1,0 +1,4 @@
+app/addons/
+app/app.bundle
+*.xcodeproj/
+build/

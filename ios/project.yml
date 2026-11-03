@@ -1,0 +1,28 @@
+name: DisasterBoard
+# UI pass: the app runs on mock data (app/Shared/Store.swift). The Bare
+# worklet bridge lives in bridge/ and comes back with ./prepare.sh once the
+# screens are settled.
+targets:
+  DisasterBoard:
+    type: application
+    platform: iOS
+    deploymentTarget: 26.0
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.asaboro.disasterboard
+        DEVELOPMENT_TEAM: 9M889Y6W88
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: 5.0
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Waterline
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Finds nearby phones on your board so posts can travel without signal.
+        INFOPLIST_KEY_NSCameraUsageDescription: Scans a board's code so you can join it.
+    sources:
+      - path: app
+        excludes:
+          - addons
+          - app.bundle

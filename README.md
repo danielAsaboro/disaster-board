@@ -101,3 +101,17 @@ Running two copies on one laptop against a single-node private DHT, the first co
 4. **Trusted responders.** Red Cross or LASEMA laptops as indexers, so `signedLength` moves and order becomes final. Strangers stay non-indexing writers.
 5. **A blind peer at the command centre.** It keeps an encrypted copy online for when every phone is asleep or dead.
 6. **Moderation.** Hiding a false report needs a rule everyone's `apply()` can enforce, for example "a responder key can hide a post".
+
+## iPad and iPhone app (UI pass)
+
+`ios/` is the native app, branded **Waterline**: someone standing above the waterline. Right now it runs on mock data in `ios/app/Shared/Store.swift`, so every screen and state can be designed before the P2P layer is wired back in. The bridge to `lib/board.js` (a Bare worklet) waits in `ios/bridge/`.
+
+```bash
+cd ios && xcodegen generate && open DisasterBoard.xcodeproj
+```
+
+Screens: welcome, join (scan or paste a key, with a bad-key error), start a board, share its QR code, name and permissions, then four tabs. **Board** lists missing, safe and found people, with possible matches at the top. **Help** lists boats, shelter, food, water, medical help and charging. **Nearby** shows the phones in range and how many posts are waiting to go out. **You** holds settings. Posting shows where the post really is: saved on this phone, or already with phones nearby.
+
+Every state can be opened at launch in debug builds: `-onboarded YES`, `-tab help|nearby|you`, `-previewLoad loading|empty|failed`, `-previewSync alone|searching|syncing`, `-compose YES`. The same switches are under You > Preview states. Screenshots are in `docs/screens/`.
+
+`swift ios/scripts/make-icon.swift <out.png>` redraws the app icon.
