@@ -1,0 +1,103 @@
+# Disaster Board
+
+During a flood, people post who is missing, who is safe and where help is. There is no server and no internet needed: every phone keeps a full copy of the board, and posts spread whenever any two phones meet. A phone that met both sides carries posts between people who never met each other (store-and-forward).
+
+```bash
+npm install
+npm test
+```
+
+## Try it on two terminals
+
+Terminal 1 starts a board and prints its key:
+
+```bash
+node bin/board.js -s ./data/amaka
+```
+
+Terminal 2 joins it with that key:
+
+```bash
+node bin/board.js -s ./data/tunde -k <board key>
+```
+
+Then type into either one:
+
+```
+missing Ada Obi @ Ikorodu -- last seen near the market
+safe obi ada @ Mile 12 camp
+help boat @ Ajegunle jetty -- 2 canoes, call 0803...
+list missing
+matches
+found 3fa1c2.0 -- with her aunt at Mile 12
+status
+```
+
+`matches` pairs a missing report with a safe report under the same name, whatever the word order, case or accents.
+
+### With no internet at all
+
+Hyperswarm finds peers through a DHT, and the public DHT is unreachable offline. On a LAN with no internet (a phone hotspot, a camp router), one laptop runs a private DHT and every device points at it:
+
+```bash
+npm run lan-bootstrap
+```
+
+```bash
+node bin/board.js -s ./data/amaka -b <laptop ip>:49737
+```
+
+`test/swarm.test.js` runs exactly this on localhost.
+
+## How it works
+
+| Piece | File | Job |
+|---|---|---|
+| Corestore | `lib/board.js` | Holds every Hypercore on this phone: its own posts and everyone else's it has seen |
+| Autobase (optimistic) | `lib/board.js` | Merges every phone's log into one order that all phones agree on |
+| Hyperbee | `lib/board.js` `open()` | The view: posts and indexes you can query |
+| Hyperswarm | `lib/board.js` `ready()` | Finds other phones on the board's topic and replicates |
+| Validation | `lib/schema.js` | Rules for a post, checked before appending and again on every peer |
+
+**Anyone can post, nobody approves.** A normal Autobase only accepts writers that an existing writer has added. Nobody is around to approve people mid-flood, so the board turns on Autobase's `optimistic` mode (see `autobase/README.md` in the Holepunch clone). A phone that isn't a writer yet appends its post as optimistic; when `apply()` sees a valid first post from a stranger, it calls `host.addWriter(key, { indexer: false })`, and that phone becomes an ordinary writer. Invalid posts never get in, on any phone, because `apply()` runs the same check everywhere.
+
+**Post ids can't be forged.** A post's id is `<author core key>.<position in that core>`. The block is signed by the author's core, so nobody else can make a post with that id or overwrite one.
+
+**Spam has a ceiling.** `apply()` counts posts per writer in the view and ignores anything past 500. The count lives in the view, so every peer cuts off at the same post.
+
+**The view is rebuilt, not edited.** When a phone meets a peer with older posts, Autobase may reorder history and rerun `apply()`. That's why `apply()` only touches the view: it's undone and redone safely. Statuses ("missing" becoming "found") are applied in that agreed order, so all phones end up the same.
+
+**View layout (Hyperbee keys):**
+
+```
+post/<id>                    the post, with its updates
+status/<status>/<id>         -> id   (list everyone missing, safe, found)
+name/<normalized name>/<id>  -> id   (match safe reports to missing ones)
+writer/<author key>          -> post count (spam ceiling)
+```
+
+## What the tests prove
+
+`test/board.test.js` connects boards directly, so each test controls who meets whom:
+
+- A stranger with only the board key can post.
+- Posts hop through a phone that met both sides, in both directions.
+- Two strangers sync even if the board's creator is never around.
+- A safe report matches a missing one under the same name.
+- Anyone can mark a person found, and every list updates.
+- Invalid posts from a modified client are ignored by every peer.
+
+`test/swarm.test.js` does the same over a real Hyperswarm on a private DHT.
+
+## Known issue
+
+Running two copies on one laptop against a single-node private DHT, the first connection sometimes stalls on one side for about 12 seconds, then Hyperswarm reconnects and everything syncs. I reproduced it with a bare Hypercore and no board code, so it sits in the connection layer, not here. It hasn't been tried on two separate devices yet. If you see it, give the peers 15 seconds.
+
+## Next milestones
+
+1. **A real UI.** A Pear desktop app (or the `hello-pear-react-native` template for phones) on top of `lib/board.js`. The `Board` class is the whole API: `missing`, `safe`, `help`, `update`, `list`, `matches`, and an `update` event.
+2. **Photos.** A Hyperblobs core per phone for faces and places. Replicate thumbnails first and originals only on Wi-Fi, so text never waits behind media.
+3. **Phone to phone with no router.** `ble-swarm` gives the same Noise connections over Bluetooth, so `base.replicate(conn)` works unchanged. It's marked experimental.
+4. **Trusted responders.** Red Cross or LASEMA laptops as indexers, so `signedLength` moves and order becomes final. Strangers stay non-indexing writers.
+5. **A blind peer at the command centre.** It keeps an encrypted copy online for when every phone is asleep or dead.
+6. **Moderation.** Hiding a false report needs a rule everyone's `apply()` can enforce, for example "a responder key can hide a post".

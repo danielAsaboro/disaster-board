@@ -1,0 +1,29 @@
+import test from 'brittle'
+import tmp from 'test-tmp'
+import createTestnet from 'hyperdht/testnet.js'
+import { Board } from '../lib/board.js'
+
+// A private DHT on localhost stands in for a LAN with no internet, where
+// one laptop runs `npm run lan-bootstrap` and every phone points at it.
+test('phones find each other over Hyperswarm and sync', async (t) => {
+  const testnet = await createTestnet(3, t.teardown)
+  const { bootstrap } = testnet
+
+  const a = new Board(await tmp(t), { bootstrap })
+  await a.ready()
+  const b = new Board(await tmp(t), { key: a.key, bootstrap })
+  await b.ready()
+  t.teardown(() => Promise.all([a.close(), b.close()]))
+
+  await a.missing({ name: 'Ada Obi', place: 'Ikorodu' })
+
+  const seen = new Promise((resolve) => {
+    b.on('update', async () => {
+      if ((await b.list()).length === 1) resolve()
+    })
+  })
+  await seen
+
+  const [post] = await b.list()
+  t.is(post.name, 'Ada Obi')
+})

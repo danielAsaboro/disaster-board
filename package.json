@@ -1,0 +1,30 @@
+{
+  "name": "disaster-board",
+  "version": "0.1.0",
+  "description": "Offline-first flood board: who is missing, who is safe, where help is. Posts hop phone to phone.",
+  "type": "module",
+  "main": "lib/board.js",
+  "bin": {
+    "disaster-board": "bin/board.js"
+  },
+  "scripts": {
+    "start": "node bin/board.js",
+    "test": "brittle-node test/*.test.js",
+    "lan-bootstrap": "hyperdht --bootstrap --host 0.0.0.0 --port 49737"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "autobase": "^7.28.2",
+    "b4a": "^1.9.0",
+    "corestore": "^7.16.1",
+    "hyperbee": "^2.27.3",
+    "hyperdht": "^6.35.0",
+    "hyperswarm": "^4.17.2",
+    "paparam": "^1.15.0"
+  },
+  "devDependencies": {
+    "autobase-test-helpers": "^3.1.0",
+    "brittle": "^4.5.0",
+    "test-tmp": "^1.4.0"
+  }
+}
