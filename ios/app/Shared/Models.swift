@@ -74,6 +74,8 @@ struct Person: Identifiable, Hashable {
   var updates: [Update] = []
   var mine = false
   var waiting = false
+  // `<drive key>/<hash>.jpg` in the poster's Hyperdrive.
+  var photo: String? = nil
 
   var initials: String {
     name.split(separator: " ").prefix(2).compactMap { $0.first }.map(String.init).joined()

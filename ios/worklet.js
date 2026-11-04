@@ -1,6 +1,7 @@
 // Runs inside the app on its own Bare thread. It owns the Board and talks to
 // SwiftUI over Bare.IPC, one JSON message per line.
 import { Board } from '../lib/board.js'
+import b4a from 'b4a'
 
 const { IPC } = Bare
 
@@ -52,6 +53,11 @@ async function handle(msg) {
   if (msg.cmd === 'post') id = await board.post(msg.op)
   else if (msg.cmd === 'update') id = await board.update(msg.ref, msg.status, msg.note, msg.by)
   else if (msg.cmd === 'start') id = await board.start({ name: msg.name, area: msg.area })
+  else if (msg.cmd === 'addPhoto') return board.addPhoto(b4a.from(msg.data, 'base64'))
+  else if (msg.cmd === 'photo') {
+    const bytes = await board.photo(msg.ref)
+    return bytes ? b4a.toString(bytes, 'base64') : null
+  }
   changed()
   return id
 }

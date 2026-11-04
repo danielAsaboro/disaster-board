@@ -55,8 +55,10 @@ struct Wordmark: View {
 }
 
 struct Avatar: View {
+  @EnvironmentObject var store: Store
   let person: Person
   var size: CGFloat = 44
+  @State private var image: UIImage?
 
   var body: some View {
     Text(person.initials)
@@ -64,6 +66,15 @@ struct Avatar: View {
       .foregroundStyle(person.status.color)
       .frame(width: size, height: size)
       .background(person.status.color.opacity(0.14), in: .circle)
+      .overlay {
+        if let image {
+          Image(uiImage: image).resizable().scaledToFill().frame(width: size, height: size).clipShape(.circle)
+        }
+      }
+      .task(id: person.photo) {
+        image = nil
+        if let ref = person.photo { image = await store.photo(ref) }
+      }
       .overlay(alignment: .bottomTrailing) {
         if person.status != .missing {
           Image(systemName: "checkmark.circle.fill")

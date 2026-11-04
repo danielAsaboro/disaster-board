@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { command, flag } from 'paparam'
 import readline from 'readline'
+import fs from 'fs'
 import { Board } from '../lib/board.js'
 import { HELP_KINDS } from '../lib/schema.js'
 
@@ -28,6 +29,8 @@ const usage = `
   safe <name> [@ place] [-- note]
   help <${HELP_KINDS.join('|')}> @ <place> [-- note]
   found <id> [-- note]
+  photo <file.jpg> <name> [@ place]
+  getphoto <id> <out.jpg>
   name <board name> [@ area]
   list [missing|safe|found|help]
   matches
@@ -72,6 +75,21 @@ async function run(line) {
       return show(await board.get(await board[verb]({ name: head, place, note })))
     case 'help':
       return show(await board.get(await board.help({ kind: head, place, note })))
+    case 'photo': {
+      // photo <file.jpg> <name> [@ place]: report someone missing, with a photo
+      const [file, ...name] = head.split(' ')
+      const ref = await board.addPhoto(fs.readFileSync(file))
+      return show(await board.get(await board.missing({ name: name.join(' '), place, note, photo: ref })))
+    }
+    case 'getphoto': {
+      // getphoto <id> <out.jpg>: fetch the photo on a post, from whoever has it
+      const [id, out] = head.split(' ')
+      const post = await board.get(await resolve(id))
+      const bytes = post && post.photo && (await board.photo(post.photo))
+      if (!bytes) return console.log('no photo there yet')
+      fs.writeFileSync(out, bytes)
+      return console.log('saved', bytes.byteLength, 'bytes to', out)
+    }
     case 'name':
       await board.start({ name: head, area: place })
       return console.log('board is now called', head)
@@ -125,6 +143,6 @@ function short(id) {
 function show(post) {
   const what = post.type === 'help' ? `HELP ${post.kind} [${post.status || 'open'}]` : post.status.toUpperCase()
   const who = post.type === 'help' ? post.place : `${post.name}${post.place ? ' @ ' + post.place : ''}`
-  console.log(`${short(post.id)}  ${what}  ${who}${post.note ? ' - ' + post.note : ''}`)
+  console.log(`${short(post.id)}  ${what}  ${who}${post.note ? ' - ' + post.note : ''}${post.photo ? '  [photo]' : ''}`)
   for (const u of post.updates) console.log(`         ${u.status}${u.note ? ': ' + u.note : ''}`)
 }

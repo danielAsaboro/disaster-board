@@ -121,3 +121,60 @@ test('outbox counts posts no connected phone has yet', async (t) => {
   await meet(a, b)
   t.is(b.outbox, 0, 'a has both after meeting')
 })
+
+// A live link between two phones, kept open until the returned close().
+function link(x, y) {
+  const s1 = x.base.replicate(true)
+  const s2 = y.base.replicate(false)
+  s1.pipe(s2).pipe(s1)
+  return () => Promise.all([closed(s1), closed(s2)])
+}
+
+function closed(stream) {
+  return new Promise((resolve) => {
+    stream.on('close', resolve)
+    stream.destroy()
+  })
+}
+
+async function settle(...boards) {
+  for (let i = 0; i < 20; i++) {
+    await Promise.all(boards.map((b) => b.base.update()))
+    await Promise.all(boards.map((b) => b._relaying))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
+test('a photo reaches a phone its poster never met', async (t) => {
+  const [a, b, c] = await phones(t, 3)
+  const jpeg = Buffer.alloc(40 * 1024, 7)
+
+  const ref = await a.addPhoto(jpeg)
+  await a.missing({ name: 'Ada Obi', photo: ref })
+
+  const ab = link(a, b)
+  await settle(a, b)
+  await ab()
+
+  await a.close() // a leaves the area
+  const bc = link(b, c)
+  await settle(b, c)
+
+  const [post] = await c.list({ type: 'person' })
+  t.is(post.photo, ref)
+  t.alike(await c.photo(ref, { timeout: 5000 }), jpeg, 'c got the photo from b')
+  await bc()
+})
+
+test('the same photo is stored once', async (t) => {
+  const [a] = await phones(t, 1)
+  const jpeg = Buffer.alloc(10 * 1024, 1)
+  t.is(await a.addPhoto(jpeg), await a.addPhoto(jpeg))
+  t.is(a.drive.blobs.core.length > 0, true)
+})
+
+test('photos over the size limit are refused', async (t) => {
+  const [a] = await phones(t, 1)
+  await t.exception(a.addPhoto(Buffer.alloc(300 * 1024)), /larger than/)
+  await t.exception(a.missing({ name: 'X', photo: 'not-a-ref' }), /photo must be/)
+})

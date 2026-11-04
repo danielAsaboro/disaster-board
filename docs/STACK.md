@@ -1,0 +1,14 @@
+# How Waterline uses the Holepunch stack
+
+Every module below runs in the app on the phone (a Bare worklet, `ios/worklet.js`),
+in the CLI (`bin/board.js`) and in the tests. Line numbers are in `lib/board.js`.
+
+| Module | How it is used | Proof |
+| --- | --- | --- |
+| Corestore | One store per phone holds every core: the board's writers, its view, our photo drive and photos we carry for others (19). The photo drive gets its own namespace (31). Remote drives get their own session, because Hyperdrive closes the store it is given (185). The swarm key pair is derived from the store's primary key (50). | All tests. `a phone keeps its DHT identity across restarts` |
+| Hypercore | A post's id is its author's core key plus the block's index, so nobody can forge one (264). "Waiting" and "Passed on" read `remoteContiguousLength`, which Hypercore saves to disk, so they survive restarts (89, 94). A drive we have never seen is asked for its length before a lookup (190). | `outbox counts posts no connected phone has yet` |
+| Autobase | Many writers, one ordered view. `optimistic: true` lets a phone that was never added post anyway, and `apply` lets it in as a non-indexer on its first valid post (24, 260). The rules run inside `apply`, on every peer: validation, 500 posts per writer, only the creator names the board. | `a stranger with only the board key can post`, `only the creator can name the board`, the rate-limit test |
+| Hyperbee | The view, with three indexes: `post/`, `status/<status>/` and `name/<normalised name>/`. Matches are a prefix scan on the name index (238). Photo relaying walks `createDiffStream` from the last version it saw, on a snapshot, so it reads only what changed (208). | `matches`, every list test |
+| Hyperdrive | Photos of missing people. Each phone writes its own drive, and files are named by content hash, so the same photo is stored once (31). Readers fetch only that photo's blocks (sparse). Every phone downloads the photos of new posts so it can hand them on, and Corestore serves stored cores that are not open, so a relay still works when the poster is gone. | `a photo reaches a phone its poster never met` (the poster is closed before the third phone connects). Live: Mac to simulator and simulator to Mac |
+| HyperDHT | Created explicitly with a key pair derived from the Corestore, so a phone keeps the same DHT identity across restarts (51). `npm run lan-bootstrap` runs a DHT bootstrap node for a LAN with no internet. | `a phone keeps its DHT identity across restarts`, `phones find each other over Hyperswarm` (private testnet) |
+| Hyperswarm | Joins the board's discovery key, replicates the whole Corestore over each connection, and suspends and resumes with the app (52 to 57). | `phones find each other over Hyperswarm and sync`. Live: Mac, iPhone simulator and iPad |

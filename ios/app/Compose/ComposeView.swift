@@ -27,6 +27,7 @@ struct ComposeView: View {
   @State private var title = ""
   @State private var photo: PhotosPickerItem?
   @State private var photoImage: Image?
+  @State private var photoData: Data?
   @State private var posted = false
 
   private var kind: ComposeKind { initial }
@@ -110,8 +111,10 @@ struct ComposeView: View {
     }
     .onChange(of: photo) { _, item in
       Task {
-        if let data = try? await item?.loadTransferable(type: Data.self), let ui = UIImage(data: data) {
-          photoImage = Image(uiImage: ui)
+        if let data = try? await item?.loadTransferable(type: Data.self), let ui = UIImage(data: data),
+           let small = ui.boardJPEG() {
+          photoImage = Image(uiImage: UIImage(data: small) ?? ui)
+          photoData = small
         }
       }
     }
@@ -127,7 +130,8 @@ struct ComposeView: View {
       store.post(person: Person(
         id: id, name: name, age: Int(age), status: kind == .missing ? .missing : .safe, place: place,
         note: note, contact: contact.isEmpty ? nil : contact,
-        postedBy: store.displayName.isEmpty ? "Neighbour" : store.displayName, postedAt: .now, hops: []))
+        postedBy: store.displayName.isEmpty ? "Neighbour" : store.displayName, postedAt: .now, hops: []),
+        photo: photoData)
     }
     withAnimation(.settle) { posted = true }
   }
@@ -168,5 +172,24 @@ struct PostedView: View {
     }
     .animation(.settle, value: sent)
     .frame(maxWidth: .infinity)
+  }
+}
+
+extension UIImage {
+  // Small enough for every phone on the board to carry: 640px on the long
+  // side, quality lowered until it fits the 256 KB the board accepts.
+  func boardJPEG(limit: Int = 200 * 1024) -> Data? {
+    let scale = min(1, 640 / max(size.width, size.height))
+    let target = CGSize(width: size.width * scale, height: size.height * scale)
+    // Scale 1, or the renderer multiplies by the screen's 3x and the photo triples.
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let resized = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+      draw(in: CGRect(origin: .zero, size: target))
+    }
+    for quality in stride(from: 0.7, through: 0.2, by: -0.1) {
+      if let data = resized.jpegData(compressionQuality: quality), data.count <= limit { return data }
+    }
+    return nil
   }
 }

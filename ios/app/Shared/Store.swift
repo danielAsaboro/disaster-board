@@ -149,13 +149,20 @@ final class Store: ObservableObject {
     Task { await connect() }
   }
 
-  func post(person: Person) {
+  func post(person: Person, photo: Data? = nil) {
     guard !mock else { return mockPost(person: person) }
     var op: [String: Any] = ["type": "person", "status": person.status.rawValue, "name": person.name, "place": person.place, "by": name]
     if let age = person.age { op["age"] = String(age) }
     if !person.note.isEmpty { op["note"] = person.note }
     if let contact = person.contact { op["contact"] = contact }
-    backend.send(["cmd": "post", "op": op])
+    guard let photo else { return backend.send(["cmd": "post", "op": op]) }
+    Task {
+      // The photo goes into our Hyperdrive first; the post carries its reference.
+      if let ref = try? await backend.request(["cmd": "addPhoto", "data": photo.base64EncodedString()]) {
+        op["photo"] = ref
+      }
+      backend.send(["cmd": "post", "op": op])
+    }
   }
 
   func post(help point: HelpPoint) {
@@ -193,6 +200,14 @@ final class Store: ObservableObject {
       peers = []
       outbox = 0
     }
+  }
+
+  // Read from the local drive when we hold it, otherwise fetched sparsely
+  // from whichever connected phone does.
+  func photo(_ ref: String) async -> UIImage? {
+    guard !mock, let b64 = try? await backend.request(["cmd": "photo", "ref": ref]),
+          let data = Data(base64Encoded: b64) else { return nil }
+    return UIImage(data: data)
   }
 
   func requestAlerts() async -> Bool { mock ? true : await Alerts.shared.request() }
@@ -247,8 +262,11 @@ final class Store: ObservableObject {
     // where no test runner can be installed.
     if let name = UserDefaults.standard.string(forKey: "autopost"), !state.peers.isEmpty, !autoposted {
       autoposted = true
+      // `-autophoto /path.jpg` attaches a photo, run through the same path as the picker.
+      let photo = UserDefaults.standard.string(forKey: "autophoto")
+        .flatMap { UIImage(contentsOfFile: $0) }?.boardJPEG()
       post(person: Person(id: "", name: name, status: .missing, place: "Posted from \(UIDevice.current.name)", note: "",
-                          postedBy: self.name, postedAt: .now, hops: []))
+                          postedBy: self.name, postedAt: .now, hops: []), photo: photo)
     }
     #endif
     let now = Date.now
@@ -297,7 +315,7 @@ final class Store: ObservableObject {
           Update(status: $0, note: u.note ?? "", by: u.by ?? "Neighbour", at: Date(timeIntervalSince1970: u.at / 1000))
         }
       },
-      mine: w.author == me, waiting: w.waiting)
+      mine: w.author == me, waiting: w.waiting, photo: w.photo)
   }
 
   private func helpPoint(_ w: WirePost) -> HelpPoint? {

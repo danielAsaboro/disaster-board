@@ -14,6 +14,7 @@ struct WirePost: Decodable {
   let place: String?
   let note: String?
   let contact: String?
+  let photo: String?
   let by: String?
   let author: String
   let at: Double
@@ -28,7 +29,7 @@ struct WirePost: Decodable {
   }
 
   enum CodingKeys: String, CodingKey {
-    case id, type, status, kind, title, name, age, place, note, contact, by, author, at, updates, waiting
+    case id, type, status, kind, title, name, age, place, note, contact, photo, by, author, at, updates, waiting
   }
 
   init(from decoder: Decoder) throws {
@@ -44,6 +45,7 @@ struct WirePost: Decodable {
     place = try c.decodeIfPresent(String.self, forKey: .place)
     note = try c.decodeIfPresent(String.self, forKey: .note)
     contact = try c.decodeIfPresent(String.self, forKey: .contact)
+    photo = try c.decodeIfPresent(String.self, forKey: .photo)
     by = try c.decodeIfPresent(String.self, forKey: .by)
     author = try c.decode(String.self, forKey: .author)
     at = try c.decode(Double.self, forKey: .at)
@@ -69,6 +71,8 @@ private struct Message: Decodable {
   let event: String
   let key: String?
   let message: String?
+  let req: Int?
+  let id: String?
 }
 
 @MainActor
@@ -79,6 +83,8 @@ final class Backend {
 
   private var worklet: Worklet?
   private var ipc: IPC?
+  private var nextReq = 1
+  private var waiting: [Int: CheckedContinuation<String?, Error>] = [:]
 
   static func storage(for key: String?) -> URL {
     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -101,6 +107,8 @@ final class Backend {
   }
 
   func stop() {
+    for cont in waiting.values { cont.resume(throwing: BackendError(message: "Board closed")) }
+    waiting = [:]
     ipc?.close()
     worklet?.terminate()
     ipc = nil
@@ -111,6 +119,17 @@ final class Backend {
     guard let ipc, var data = try? JSONSerialization.data(withJSONObject: msg) else { return }
     data.append(0x0A)
     Task { try? await ipc.write(data) }
+  }
+
+  // A command that answers: the worklet replies with `done` or `error`
+  // carrying the same req number.
+  func request(_ msg: [String: Any]) async throws -> String? {
+    let req = nextReq
+    nextReq += 1
+    return try await withCheckedThrowingContinuation { cont in
+      waiting[req] = cont
+      send(msg.merging(["req": req]) { $1 })
+    }
   }
 
   func suspend() { worklet?.suspend() }
@@ -134,10 +153,22 @@ final class Backend {
     guard let msg = try? JSONDecoder().decode(Message.self, from: line) else { return }
     switch msg.event {
     case "ready": onReady?(msg.key ?? "")
+    case "done":
+      if let req = msg.req { waiting.removeValue(forKey: req)?.resume(returning: msg.id) }
     case "state":
       do { onState?(try JSONDecoder().decode(WireState.self, from: line)) } catch { onError?("Bad state: \(error)") }
-    case "error": onError?(msg.message ?? "Unknown error")
+    case "error":
+      if let req = msg.req, let cont = waiting.removeValue(forKey: req) {
+        cont.resume(throwing: BackendError(message: msg.message ?? "Unknown error"))
+      } else {
+        onError?(msg.message ?? "Unknown error")
+      }
     default: break
     }
   }
+}
+
+struct BackendError: LocalizedError {
+  let message: String
+  var errorDescription: String? { message }
 }

@@ -19,7 +19,9 @@
     "bare-events": "^2.9.2",
     "corestore": "^7.16.1",
     "hyperbee": "^2.27.3",
+    "hypercore-crypto": "^3.7.0",
     "hyperdht": "^6.35.0",
+    "hyperdrive": "^13.3.4",
     "hyperswarm": "^4.17.2",
     "paparam": "^1.15.0"
   },

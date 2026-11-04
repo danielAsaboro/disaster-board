@@ -27,3 +27,19 @@ test('phones find each other over Hyperswarm and sync', async (t) => {
   const [post] = await b.list()
   t.is(post.name, 'Ada Obi')
 })
+
+test('a phone keeps its DHT identity across restarts', async (t) => {
+  const testnet = await createTestnet(3, t.teardown)
+  const dir = await tmp(t)
+
+  const first = new Board(dir, { bootstrap: testnet.bootstrap })
+  await first.ready()
+  const key = first.key
+  const id = first.peerKey
+  await first.close()
+
+  const again = new Board(dir, { key, bootstrap: testnet.bootstrap })
+  await again.ready()
+  t.teardown(() => again.close())
+  t.is(again.peerKey, id)
+})
