@@ -1,5 +1,6 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import VisionKit
 
 enum OnboardingStep: Hashable {
   case join, start, share, you
@@ -79,10 +80,11 @@ struct JoinView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: Space.xl) {
-        Text("Someone on the board can show you its code. Scan it, or paste the key they sent you")
-          .foregroundStyle(.secondary)
-
-        ScanFrame()
+        ScanFrame { scanned in
+          guard !joining, key != scanned else { return }
+          key = scanned
+          Task { await join() }
+        }
 
         VStack(alignment: .leading, spacing: Space.s) {
           Text("Board key").font(.subheadline.weight(.medium))
@@ -92,8 +94,12 @@ struct JoinView: View {
               .font(.body.monospaced())
               .autocorrectionDisabled()
               .textInputAutocapitalization(.never)
-            Button("Paste") { key = UIPasteboard.general.string ?? key }
-              .buttonStyle(.bordered)
+            // The system paste button reads the clipboard without a permission prompt.
+            PasteButton(payloadType: String.self) { strings in
+              if let first = strings.first { key = first }
+            }
+            .labelStyle(.titleOnly)
+            .buttonBorderShape(.capsule)
           }
           .padding(Space.m)
           .background(Palette.raised, in: .rect(cornerRadius: Radius.control))
@@ -139,19 +145,63 @@ struct JoinView: View {
 }
 
 // Camera stand-in for the UI pass. Corners mark where the code goes.
+// Live camera scanner where the device has one; the frame alone elsewhere
+// (the simulator), where pasting the key is the way in.
 struct ScanFrame: View {
+  var onScan: (String) -> Void = { _ in }
+
   var body: some View {
     ZStack {
       RoundedRectangle(cornerRadius: Radius.card).fill(Color.black.opacity(0.85))
-      Image(systemName: "qrcode.viewfinder")
-        .font(.system(size: 64, weight: .ultraLight))
-        .foregroundStyle(.white.opacity(0.5))
+      if DataScannerViewController.isSupported {
+        QRScanner(onScan: onScan).clipShape(.rect(cornerRadius: Radius.card))
+      } else {
+        Image(systemName: "qrcode.viewfinder")
+          .font(.system(size: 64, weight: .ultraLight))
+          .foregroundStyle(.white.opacity(0.5))
+      }
       Corners().stroke(Palette.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
         .padding(Space.xxl)
     }
     .aspectRatio(1, contentMode: .fit)
     .frame(maxWidth: 360)
     .frame(maxWidth: .infinity)
+  }
+}
+
+struct QRScanner: UIViewControllerRepresentable {
+  let onScan: (String) -> Void
+
+  func makeUIViewController(context: Context) -> DataScannerViewController {
+    let scanner = DataScannerViewController(
+      recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .fast,
+      isHighlightingEnabled: false)
+    scanner.delegate = context.coordinator
+    try? scanner.startScanning()
+    return scanner
+  }
+
+  func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {}
+
+  static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) {
+    scanner.stopScanning()
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator(onScan: onScan) }
+
+  final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+    let onScan: (String) -> Void
+    init(onScan: @escaping (String) -> Void) { self.onScan = onScan }
+
+    func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+      for case .barcode(let code) in items {
+        guard let key = code.payloadStringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              key.count == 64, key.allSatisfy(\.isHexDigit) else { continue }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        onScan(key.lowercased())
+        return
+      }
+    }
   }
 }
 
@@ -224,11 +274,6 @@ struct ShareBoardView: View {
             .overlay(alignment: .center) {
               LogoMark(size: 44, ink: .black).padding(6).background(.white, in: .rect(cornerRadius: 10))
             }
-          Text("Anyone who scans this joins the board. Their phone then carries posts to the next person they meet")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 360)
           HStack(spacing: Space.m) {
             Button("Copy key", systemImage: "doc.on.doc") { UIPasteboard.general.string = board.key }
             ShareLink(item: board.key) { Label("Share", systemImage: "square.and.arrow.up") }
@@ -272,30 +317,23 @@ struct QRCode: View {
 
 struct YouSetupView: View {
   @EnvironmentObject var store: Store
-  @State private var nearbyAllowed = false
-  @State private var alertsAllowed = false
+  @State private var alerts = false
 
   var body: some View {
     Form {
-      Section {
-        TextField("Your name", text: $store.displayName)
+      Section("Name on your posts") {
+        TextField("Neighbour", text: $store.displayName)
           .textContentType(.name)
-      } header: {
-        Text("Name on your posts")
-      } footer: {
-        Text("Leave it empty to post as Neighbour")
       }
 
-      Section("Permissions") {
-        PermissionRow(
-          symbol: "antenna.radiowaves.left.and.right", title: "Find nearby phones",
-          detail: "Needed to pass posts along without signal", granted: $nearbyAllowed)
-        PermissionRow(
-          symbol: "bell.badge", title: "Alerts",
-          detail: "When someone you are looking for is reported safe", granted: $alertsAllowed)
+      Section {
+        PermissionRow(symbol: "bell.badge", title: "Alert me when someone is found", granted: $alerts) {
+          alerts = await store.requestAlerts()
+        }
       }
     }
     .navigationTitle("Before you start")
+    .task { alerts = await store.alertsAllowed() }
     .safeAreaInset(edge: .bottom) {
       Button { store.finishOnboarding() } label: {
         Text("Open the board").frame(maxWidth: 480).frame(height: 32)
@@ -309,8 +347,8 @@ struct YouSetupView: View {
 struct PermissionRow: View {
   let symbol: String
   let title: String
-  let detail: String
   @Binding var granted: Bool
+  let request: () async -> Void
 
   var body: some View {
     HStack(spacing: Space.m) {
@@ -318,19 +356,17 @@ struct PermissionRow: View {
         .font(.title3)
         .foregroundStyle(Palette.accent)
         .frame(width: 32)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(title)
-        Text(detail).font(.footnote).foregroundStyle(.secondary)
-      }
+      Text(title)
       Spacer()
       if granted {
         Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.safe).font(.title3)
           .transition(.scale.combined(with: .opacity))
       } else {
-        Button("Allow") { withAnimation(.settle) { granted = true } }
+        Button("Allow") { Task { await request() } }
           .buttonStyle(.bordered)
       }
     }
     .padding(.vertical, Space.xs)
+    .animation(.settle, value: granted)
   }
 }

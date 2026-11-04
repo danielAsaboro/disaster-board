@@ -36,7 +36,7 @@ struct PersonDetailView: View {
           }
 
           section("How this reached you") {
-            HopTrail(hops: person.hops)
+            HopTrail(hops: person.hops, waiting: person.waiting)
           }
         }
         .padding(Space.xl)

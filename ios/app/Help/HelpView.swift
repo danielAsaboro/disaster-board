@@ -98,7 +98,7 @@ struct HelpCard: View {
             .frame(height: 24)
             .background((point.status == .open ? Palette.safe : Color.secondary).opacity(0.12), in: .capsule)
         }
-        Text(point.note).font(.subheadline)
+        if !point.note.isEmpty { Text(point.note).font(.subheadline) }
         HStack {
           if let contact = point.contact {
             Link(destination: URL(string: "tel:\(contact.filter(\.isNumber))")!) {
@@ -106,7 +106,7 @@ struct HelpCard: View {
             }
             .tint(Palette.help)
           } else {
-            HopTrail(hops: point.hops, compact: true)
+            HopTrail(hops: point.hops, compact: true, waiting: point.waiting)
           }
           Spacer()
           Text(point.postedAt, format: .relative(presentation: .named))

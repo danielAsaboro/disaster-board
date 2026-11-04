@@ -18,6 +18,7 @@ struct WirePost: Decodable {
   let author: String
   let at: Double
   let updates: [WireUpdate]
+  let waiting: Bool
 
   struct WireUpdate: Decodable {
     let status: String
@@ -27,7 +28,7 @@ struct WirePost: Decodable {
   }
 
   enum CodingKeys: String, CodingKey {
-    case id, type, status, kind, title, name, age, place, note, contact, by, author, at, updates
+    case id, type, status, kind, title, name, age, place, note, contact, by, author, at, updates, waiting
   }
 
   init(from decoder: Decoder) throws {
@@ -47,6 +48,7 @@ struct WirePost: Decodable {
     author = try c.decode(String.self, forKey: .author)
     at = try c.decode(Double.self, forKey: .at)
     updates = (try? c.decode([WireUpdate].self, forKey: .updates)) ?? []
+    waiting = (try? c.decode(Bool.self, forKey: .waiting)) ?? false
   }
 }
 

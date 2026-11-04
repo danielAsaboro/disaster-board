@@ -47,7 +47,6 @@ final class FlowTests: XCTestCase {
 
     XCTAssertTrue(app.navigationBars["Before you start"].waitForExistence(timeout: 5))
     app.buttons["Allow"].firstMatch.tap()
-    app.buttons["Allow"].firstMatch.tap()
     XCTAssertEqual(app.buttons.matching(identifier: "Allow").count, 0)
     app.buttons["Open the board"].tap()
     XCTAssertTrue(app.staticTexts["Ada Obi"].waitForExistence(timeout: 8))

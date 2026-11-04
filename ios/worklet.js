@@ -63,8 +63,16 @@ async function sendState() {
     me: board.id,
     peers: board.connections,
     outbox: board.outbox,
-    posts: await board.list()
+    posts: (await board.list()).map(withDelivery)
   })
+}
+
+// Marks our own posts (and updates) that no other phone has yet.
+function withDelivery(post) {
+  const mine = (id) => id.startsWith(board.id + '.')
+  const index = (id) => Number(id.slice(id.lastIndexOf('.') + 1))
+  const waiting = [post, ...post.updates].some((p) => mine(p.id) && !board.delivered(index(p.id)))
+  return { ...post, waiting }
 }
 
 function msgId(line) {

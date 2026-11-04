@@ -195,6 +195,9 @@ final class Store: ObservableObject {
     }
   }
 
+  func requestAlerts() async -> Bool { mock ? true : await Alerts.shared.request() }
+  func alertsAllowed() async -> Bool { mock ? false : await Alerts.shared.allowed() }
+
   func suspend() { backend.suspend() }
   func resume() { backend.resume() }
 
@@ -268,6 +271,7 @@ final class Store: ObservableObject {
       peers = seen.values.sorted { $0.lastSeen > $1.lastSeen }
       outbox = state.outbox
       load = state.posts.isEmpty ? .empty : .loaded
+      Alerts.shared.notify(matches)
       if !state.peers.isEmpty {
         sync = .upToDate
       } else {
@@ -293,7 +297,7 @@ final class Store: ObservableObject {
           Update(status: $0, note: u.note ?? "", by: u.by ?? "Neighbour", at: Date(timeIntervalSince1970: u.at / 1000))
         }
       },
-      mine: w.author == me)
+      mine: w.author == me, waiting: w.waiting)
   }
 
   private func helpPoint(_ w: WirePost) -> HelpPoint? {
@@ -301,7 +305,7 @@ final class Store: ObservableObject {
     return HelpPoint(
       id: w.id, kind: kind, title: w.title ?? kind.title, place: w.place ?? "", note: w.note ?? "",
       contact: w.contact, status: w.status.flatMap(HelpStatus.init) ?? .open,
-      postedAt: Date(timeIntervalSince1970: w.at / 1000), hops: hops(w))
+      postedAt: Date(timeIntervalSince1970: w.at / 1000), hops: hops(w), mine: w.author == me, waiting: w.waiting)
   }
 
   // MARK: Mock
@@ -319,6 +323,7 @@ final class Store: ObservableObject {
 
   private func mockPost(help point: HelpPoint) {
     var h = point
+    h.mine = true
     h.hops = [Hop(name: "You", at: .now)]
     withAnimation(.settle) {
       help.insert(h, at: 0)

@@ -92,6 +92,8 @@ struct StatusLabel: View {
 struct HopTrail: View {
   let hops: [Hop]
   var compact = false
+  // Ours, and no other phone has it yet.
+  var waiting = false
 
   var body: some View {
     if compact {
@@ -104,7 +106,7 @@ struct HopTrail: View {
             Capsule().fill(Color.secondary.opacity(0.3)).frame(width: 8, height: 1.5)
           }
         }
-        Text(hops.count <= 1 ? "Only on your phone" : "via \(hops.count - 1) \(hops.count == 2 ? "phone" : "phones")")
+        Text(waiting ? "Only on your phone" : hops.count <= 1 ? "Passed on" : "via \(phones(hops.count - 1))")
           .font(.caption)
           .foregroundStyle(.secondary)
           .padding(.leading, 4)

@@ -5,6 +5,7 @@ struct YouView: View {
   @State private var confirmLeave = false
 
   private var mine: [Person] { store.people.filter(\.mine) }
+  private var myHelp: [HelpPoint] { store.help.filter(\.mine) }
 
   var body: some View {
     NavigationStack {
@@ -26,9 +27,16 @@ struct YouView: View {
         }
 
         Section("Your posts") {
-          if mine.isEmpty {
+          if mine.isEmpty && myHelp.isEmpty {
             Text("Nothing yet").foregroundStyle(.secondary)
           } else {
+            ForEach(myHelp) { h in
+              HStack {
+                Image(systemName: h.kind.symbol).frame(width: 32)
+                Text(h.title)
+                Spacer()
+              }
+            }
             ForEach(mine) { p in
               HStack {
                 Avatar(person: p, size: 32)
@@ -40,6 +48,7 @@ struct YouView: View {
           }
         }
 
+        if store.mock {
         Section {
           DisclosureGroup("Preview states") {
             Picker("Board", selection: Binding(get: { store.load }, set: { store.preview($0) })) {
@@ -57,17 +66,18 @@ struct YouView: View {
             Button("Replay onboarding") { store.leave() }
           }
         }
+        }
 
         Section {
           Button("Leave board", role: .destructive) { confirmLeave = true }
+            .confirmationDialog("Leave \(store.board?.name ?? "board")?", isPresented: $confirmLeave, titleVisibility: .visible) {
+              Button("Leave and delete posts on this phone", role: .destructive) { store.leave() }
+            } message: {
+              Text("Posts you made stay on the board on other phones")
+            }
         }
       }
       .navigationTitle("You")
-      .confirmationDialog("Leave \(store.board?.name ?? "board")?", isPresented: $confirmLeave, titleVisibility: .visible) {
-        Button("Leave and delete posts on this phone", role: .destructive) { store.leave() }
-      } message: {
-        Text("Posts you made stay on the board on other phones")
-      }
     }
   }
 

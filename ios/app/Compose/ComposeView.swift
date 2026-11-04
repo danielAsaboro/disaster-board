@@ -43,7 +43,7 @@ struct ComposeView: View {
         if !posted {
           ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Post", role: .confirm) { post() }.disabled(!valid)
+            Button("Post", role: .confirm) { post() }.disabled(!valid).tint(Palette.accent)
           }
         }
       }

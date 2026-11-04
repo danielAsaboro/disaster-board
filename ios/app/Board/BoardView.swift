@@ -124,7 +124,7 @@ struct PersonCard: View {
           Text(person.note).font(.subheadline).lineLimit(2)
         }
         HStack {
-          HopTrail(hops: person.hops, compact: true)
+          HopTrail(hops: person.hops, compact: true, waiting: person.waiting)
           Spacer()
           Text(person.postedAt, format: .relative(presentation: .named))
             .font(.caption.monospacedDigit())

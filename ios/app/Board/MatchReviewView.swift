@@ -16,11 +16,6 @@ struct MatchReviewView: View {
             HStack(alignment: .top, spacing: Space.l) { sides }
             VStack(spacing: Space.l) { sides }
           }
-          Text("Check the details or call the contact before you confirm. Confirming tells every phone on the board that \(match.missing.name) is found")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 440)
         }
         .padding(Space.xl)
         .frame(maxWidth: 760)

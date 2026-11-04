@@ -16,10 +16,11 @@ struct NearbyView: View {
             .frame(maxWidth: .infinity)
 
           HStack(spacing: Space.l) {
-            stat("\(connected.count)", "Phones now")
-            stat("\(store.outbox)", "Waiting to send")
-            stat("\(store.people.count + store.help.count)", "Posts on this phone")
+            stat("\(connected.count)", "Phones")
+            stat("\(store.outbox)", "Waiting")
+            stat("\(store.people.count + store.help.count)", "Posts")
           }
+          .fixedSize(horizontal: false, vertical: true)
 
           if store.sync == .alone {
             Card {
@@ -86,7 +87,7 @@ struct NearbyView: View {
       Text(label).font(.footnote).foregroundStyle(.secondary)
     }
     .padding(Space.l)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(Palette.card, in: .rect(cornerRadius: Radius.card))
     .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.hairline))
   }

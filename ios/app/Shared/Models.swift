@@ -73,6 +73,7 @@ struct Person: Identifiable, Hashable {
   var hops: [Hop]
   var updates: [Update] = []
   var mine = false
+  var waiting = false
 
   var initials: String {
     name.split(separator: " ").prefix(2).compactMap { $0.first }.map(String.init).joined()
@@ -89,6 +90,8 @@ struct HelpPoint: Identifiable, Hashable {
   var status: HelpStatus
   var postedAt: Date
   var hops: [Hop]
+  var mine = false
+  var waiting = false
 }
 
 struct Match: Identifiable, Hashable {
