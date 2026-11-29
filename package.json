@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node bin/board.js",
     "test": "brittle-node test/*.test.js",
-    "lan-bootstrap": "hyperdht --bootstrap --host 0.0.0.0 --port 49737"
+    "lan-bootstrap": "node bin/lan-bootstrap.js"
   },
   "license": "Apache-2.0",
   "dependencies": {
