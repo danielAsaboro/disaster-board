@@ -42,4 +42,11 @@ test('a phone keeps its DHT identity across restarts', async (t) => {
   await again.ready()
   t.teardown(() => again.close())
   t.is(again.peerKey, id)
+
+  // The identity has a namespace of its own, so no named log shares its key.
+  const log = again.store.get({ name: 'swarm' })
+  await log.ready()
+  t.not(log.keyPair.publicKey.toString('hex'), id, 'a log named swarm has its own key')
+  const old = await again.store.createKeyPair('waterline/swarm')
+  t.not(old.publicKey.toString('hex'), id, 'not the pre-namespace identity')
 })
