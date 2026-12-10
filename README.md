@@ -7,6 +7,32 @@ npm install
 npm test
 ```
 
+## What this demonstrates
+
+**The problem.** Lagos floods every rainy season, and when it does, power and mobile data go first. People look for family through WhatsApp forwards and screenshots that nobody can update. This board keeps missing, safe and help posts on every phone, and posts move whenever two phones meet, so a phone that walks from one shelter to another carries the news with it.
+
+**How it uses the stack.**
+
+- **Autobase** in optimistic mode: a stranger with only the board key can post, and `apply()` lets them in as a writer on their first valid post. The rules (validation, 500 posts per phone, only the creator names the board) run inside `apply()` on every peer.
+- **Hyperbee** is the view, with `post/`, `status/` and `name/` indexes. Matching a safe report to a missing one is a prefix scan. The extension is on for cold reads.
+- **Hyperdrive** stores photos by content hash, and phones relay other people's photos by walking the view's diff.
+- **Corestore** holds every core on the phone, the photo drive on its own namespace, and the network identity on a namespace reserved for it.
+- **HyperDHT and Hyperswarm** find phones on the board's topic. `npm run lan-bootstrap` runs a DHT bootstrap node on a laptop for a LAN with no internet.
+
+**Runs on** macOS and Linux as a CLI (Node), and on iPhone and iPad as a native SwiftUI app (Waterline) with `lib/board.js` in a Bare worklet.
+
+**Tests.** 13 tests, 31 asserts, all passing, including two phones syncing over a private DHT testnet.
+
+```bash
+npm install
+npm test
+```
+
+**Lessons applied** from my Holepunch video scripts:
+
+- [`2838543`](https://github.com/danielAsaboro/disaster-board/commit/283854309ec058668a5762049d205cd2dfc09859) Open the view with the Hyperbee extension on (Hyperbee script, 44:45)
+- [`3dc9fcd`](https://github.com/danielAsaboro/disaster-board/commit/3dc9fcd61aba302ea0fcbfab0898b88e7ce60c70) Derive the phone's network identity on a namespace of its own (Corestore script, 12:59). Phones from before this get a new DHT key.
+
 ## Try it on two terminals
 
 Terminal 1 starts a board and prints its key:
