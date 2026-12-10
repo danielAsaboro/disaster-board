@@ -30,6 +30,7 @@ test('a stranger with only the board key can post', async (t) => {
   t.is((await a.list()).length, 2)
   t.is((await b.list()).length, 2)
   t.ok(b.base.writable, 'b was let in by its first valid post')
+  t.ok(b.base.view.extension, 'the view has the Hyperbee extension, so a cold read asks a peer which blocks to fetch')
 })
 
 test('posts hop through a phone that met both sides', async (t) => {
